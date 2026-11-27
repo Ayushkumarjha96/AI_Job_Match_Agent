@@ -1,0 +1,33 @@
+{
+  "name": "ai_job_match_agent",
+  "version": "1.0.0",
+  "description": "AI-powered job recommendation platform with semantic search, RAG and an LLM agent.",
+  "main": "backend/server.js",
+  "scripts": {
+    "install:all": "npm install && npm --prefix frontend install",
+    "dev": "nodemon backend/server.js",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "start": "node backend/server.js",
+    "db:seed": "node backend/src/db/seed.js",
+    "db:reset": "node backend/src/db/reset.js",
+    "embed:index": "node backend/src/db/embedIndex.js",
+    "build:frontend": "npm --prefix frontend run build",
+    "test": "node --test \"backend/tests/**/*.test.js\"",
+    "test:frontend": "npm --prefix frontend test",
+    "test:all": "npm test && npm run test:frontend"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "openai": "^7.65.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.14"
+  }
+}
