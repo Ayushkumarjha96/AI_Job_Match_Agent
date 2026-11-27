@@ -32,9 +32,18 @@ const config = {
   embeddingAutoIndex: process.env.EMBEDDING_AUTO_INDEX !== "false",
 
   // --- LLM (Phase 3) --------------------------------------------------------
-  // Used for resume/profile extraction. "openai" (default) or "mock" (tests).
-  llmProvider: process.env.LLM_PROVIDER || "openai",
+  // Used for resume/profile extraction and the agent planner.
+  // "ollama" (default, local, no API key), "openai" (cloud) or "mock" (tests).
+  llmProvider: process.env.LLM_PROVIDER || "ollama",
   llmModel: process.env.LLM_MODEL || "gpt-4o-mini",
+
+  // --- Ollama (local LLM) ---------------------------------------------------
+  // Base URL of a running Ollama server and the model to use. Nothing here
+  // requires an API key — the model runs on your machine.
+  ollamaBaseUrl: process.env.OLLAMA_BASE_URL || "http://localhost:11434",
+  ollamaModel: process.env.OLLAMA_MODEL || "qwen3.5:4b",
+  // Generous by default: the first request also loads the model into memory.
+  ollamaTimeoutMs: Number(process.env.OLLAMA_TIMEOUT_MS) || 120000,
 
   // --- Agent (Phase 5) ------------------------------------------------------
   // Which brain drives the tool-calling loop: "llm" (default) or "heuristic"

@@ -1,6 +1,7 @@
 const profilesRepository = require("../repositories/profilesRepository");
 const embeddingService = require("../services/embeddingService");
 const resumeExtractionService = require("../services/resumeExtractionService");
+const docxExtractionService = require("../services/docxExtractionService");
 const AppError = require("../utils/AppError");
 const logger = require("../utils/logger");
 
@@ -51,6 +52,37 @@ function deleteProfile(req, res) {
   if (!deleted) throw new AppError("Profile not found", 404);
   embeddingService.scheduleEmbeddingRemoval("profile", id);
   res.status(204).send();
+}
+
+/**
+ * POST /profiles/extract-docx
+ * Raw DOCX bytes -> plain text. Mammoth runs here (Node) so the browser build
+ * is never bundled; this endpoint only reads text and never writes a profile,
+ * so it cannot create duplicates.
+ */
+async function extractDocx(req, res) {
+  if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
+    throw new AppError(
+      "Send the DOCX file as raw bytes with Content-Type: application/octet-stream.",
+      400,
+    );
+  }
+
+  let text;
+  try {
+    text = await docxExtractionService.extractTextFromDocx(req.body);
+  } catch (error) {
+    logger.warn("DOCX extraction failed", { error: error.message });
+    throw new AppError("Could not read that DOCX file. It may be corrupted or password-protected.", 422);
+  }
+
+  if (text.length === 0) {
+    throw new AppError("No text found in that DOCX file.", 422, [
+      { field: "file", message: "No extractable text found" },
+    ]);
+  }
+
+  res.json({ data: { text, characters: text.length } });
 }
 
 /**
@@ -109,5 +141,6 @@ module.exports = {
   createProfile,
   updateProfile,
   deleteProfile,
+  extractDocx,
   extractProfile,
 };

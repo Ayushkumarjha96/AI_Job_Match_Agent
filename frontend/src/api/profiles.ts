@@ -46,3 +46,21 @@ export function extractProfile(input: ExtractResumeInput) {
     body: JSON.stringify(input),
   });
 }
+
+export interface ExtractDocxResult {
+  text: string;
+  characters: number;
+}
+
+/**
+ * POST /profiles/extract-docx — the DOCX bytes are parsed server-side by
+ * Mammoth's Node build, which is why `mammoth` must never be imported here.
+ * The explicit content type overrides the JSON default of `apiRequest`.
+ */
+export function extractDocxText(file: File) {
+  return apiRequest<ApiItemResponse<ExtractDocxResult>>("/profiles/extract-docx", {
+    method: "POST",
+    headers: { "content-type": "application/octet-stream" },
+    body: file,
+  });
+}

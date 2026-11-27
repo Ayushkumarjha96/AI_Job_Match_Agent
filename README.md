@@ -10,8 +10,8 @@ It combines **embeddings + semantic search**, **LLM-powered resume extraction**,
 order before writing its answer.
 
 > Built incrementally in phases. Every AI feature is behind a swappable provider
-> abstraction, so the OpenAI embedding/LLM providers can be replaced (or run
-> fully offline) without touching the rest of the app.
+> abstraction: the LLM runs locally on **Ollama** by default (no paid API key),
+> and OpenAI / offline `mock` providers can be swapped in with one env var.
 
 ---
 
@@ -42,7 +42,7 @@ order before writing its answer.
 | Database | SQLite via the built-in `node:sqlite` (`DatabaseSync`), WAL mode |
 | Validation | Zod 4 |
 | Embeddings | OpenAI `text-embedding-3-small` (1536-d) or an offline `local` hashing provider (256-d) |
-| LLM | OpenAI `gpt-4o-mini` (chat completions, JSON mode) or a `mock` test double |
+| LLM | Ollama `qwen3.5:4b` (local, default) · OpenAI `gpt-4o-mini` · `mock` test double |
 | Vector store | Local cosine store (swappable for pgvector / Pinecone) |
 | Frontend | React 18 + Vite 6 + TypeScript + Tailwind CSS 4 |
 | Tests | `node --test` (backend) · Vitest + Testing Library (frontend) |
@@ -79,9 +79,9 @@ logic.
 ```
 
 **Providers are lazily constructed and selected by env var**
-(`EMBEDDING_PROVIDER`, `LLM_PROVIDER`, `AGENT_PLANNER`). If the OpenAI key is
-missing the app still starts — the provider throws a `503` only when a feature
-actually needs it.
+(`EMBEDDING_PROVIDER`, `LLM_PROVIDER`, `OLLAMA_MODEL`, `AGENT_PLANNER`). The app
+always starts; a misconfigured provider only surfaces as a `503` when a feature
+actually needs it (missing OpenAI key, or an unreachable Ollama server).
 
 ### Request flow
 
@@ -123,7 +123,7 @@ backend/
     db/                     # sqlite connection, schema, seed, migrations
     embeddings/             # provider abstraction + local/openai providers
     vector/                 # cosine similarity + local vector store
-    llm/                    # LLM provider abstraction + local/openai/mock
+    llm/                    # LLM provider abstraction + ollama/openai/mock
     repositories/           # SQL access (snake_case DB ↔ camelCase API)
     services/               # search, extraction, embedding, agent orchestration
     agent/                  # tools, planners, prompt, ranking, summariser
@@ -155,11 +155,37 @@ npm run db:seed
 npm run embed:index
 ```
 
-### Running fully offline (no API key)
+### Using a local LLM with Ollama (no API key)
 
-Set the offline providers — the whole pipeline runs without network access
-(embeddings become a deterministic local hashing vector, the LLM returns canned
-data for tests):
+The LLM (resume extraction + agent planner) defaults to **Ollama**, so it runs
+entirely on your machine.
+
+```bash
+# 1. Install Ollama from https://ollama.com, then start the server
+ollama serve
+
+# 2. Pull the model (once)
+ollama pull qwen3.5:4b
+```
+
+Then run the API with the defaults (or set these in `.env`):
+
+```bash
+# Windows PowerShell
+$env:LLM_PROVIDER="ollama"; $env:OLLAMA_MODEL="qwen3.5:4b"
+$env:EMBEDDING_PROVIDER="local"          # avoid needing an OpenAI key for vectors
+
+# macOS / Linux
+export LLM_PROVIDER=ollama OLLAMA_MODEL=qwen3.5:4b EMBEDDING_PROVIDER=local
+```
+
+Switch providers at any time with one variable: `LLM_PROVIDER=ollama` (local),
+`openai` (cloud) or `mock` (canned test data).
+
+### Running fully offline (no model at all)
+
+For tests/CI you can bypass every external service (embeddings become a
+deterministic local hashing vector, the LLM returns canned data):
 
 ```bash
 # Windows PowerShell
@@ -205,8 +231,11 @@ select the `openai` providers. Copy `.env.example` to `.env`.
 | `EMBEDDING_DIMENSIONS` | *(model default)* | Optional output size for `text-embedding-3-*` |
 | `EMBEDDING_AUTO_INDEX` | `true` | Keep vectors in sync on job/profile writes |
 | `VECTOR_STORE` | `local` | Vector backend (`local` today; pgvector/Pinecone later) |
-| `LLM_PROVIDER` | `openai` | `openai` or `mock` (canned data, tests only) |
-| `LLM_MODEL` | `gpt-4o-mini` | Chat model used for extraction and the agent planner |
+| `LLM_PROVIDER` | `ollama` | `ollama` (local), `openai` (cloud) or `mock` (tests only) |
+| `LLM_MODEL` | `gpt-4o-mini` | Chat model used when `LLM_PROVIDER=openai` |
+| `OLLAMA_BASE_URL` | `http://localhost:11434` | Ollama server URL |
+| `OLLAMA_MODEL` | `qwen3.5:4b` | Local model name (`ollama list` to see what you have) |
+| `OLLAMA_TIMEOUT_MS` | `120000` | Per-request timeout (the first call also loads the model) |
 | `AGENT_PLANNER` | `llm` | `llm` or `heuristic` (deterministic, offline) |
 | `AGENT_MAX_STEPS` | `6` | Hard cap on agent turns |
 
@@ -336,3 +365,9 @@ and no network.
   deployment.
 - **Agent steps are bounded** and the planner can degrade, so a run always
   terminates with either an answer or a clear error.
+- **Small local models are slow and chatty.** With `qwen3.5:4b` a single
+  extraction can take ~30s (the first call also loads the model) and the planner
+  tends to keep calling tools instead of concluding, so the run often ends at
+  the step cap with the deterministic synthesised answer. It works, but for a
+  snappier, fully predictable flow set `AGENT_PLANNER=heuristic`, or raise
+  `AGENT_MAX_STEPS` / use a larger model.
