@@ -3,6 +3,7 @@ const logger = require("../utils/logger");
 const AppError = require("../utils/AppError");
 
 const createOpenAIProvider = require("./openaiProvider");
+const createOpenRouterProvider = require("./openrouterProvider");
 const createOllamaProvider = require("./ollamaProvider");
 const createMockProvider = require("./mockProvider");
 
@@ -20,6 +21,9 @@ function getLlmProvider() {
   if (provider) return provider;
 
   switch (config.llmProvider) {
+    case "openrouter":
+      provider = createOpenRouterProvider();
+      break;
     case "openai":
       provider = createOpenAIProvider();
       break;

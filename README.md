@@ -10,8 +10,10 @@ It combines **embeddings + semantic search**, **LLM-powered resume extraction**,
 order before writing its answer.
 
 > Built incrementally in phases. Every AI feature is behind a swappable provider
-> abstraction: the LLM runs locally on **Ollama** by default (no paid API key),
-> and OpenAI / offline `mock` providers can be swapped in with one env var.
+> abstraction: the LLM runs on **OpenRouter** in the cloud (free-tier models, no
+> paid embedding API) and on **Ollama** locally, and embeddings default to a
+> free offline provider. OpenAI / offline `mock` providers can be swapped in with
+> one env var.
 
 ---
 
@@ -41,8 +43,8 @@ order before writing its answer.
 | Backend | Node.js (CommonJS), Express 5 |
 | Database | SQLite via the built-in `node:sqlite` (`DatabaseSync`), WAL mode |
 | Validation | Zod 4 |
-| Embeddings | OpenAI `text-embedding-3-small` (1536-d) or an offline `local` hashing provider (256-d) |
-| LLM | Ollama `qwen3.5:4b` (local, default) · OpenAI `gpt-4o-mini` · `mock` test double |
+| Embeddings | Free offline `local` hashing provider (256-d, default) or OpenAI `text-embedding-3-small` (1536-d) |
+| LLM | OpenRouter (cloud, free-tier models, default) · Ollama `qwen3.5:4b` (local) · OpenAI `gpt-4o-mini` · `mock` test double |
 | Vector store | Local cosine store (swappable for pgvector / Pinecone) |
 | Frontend | React 18 + Vite 6 + TypeScript + Tailwind CSS 4 |
 | Tests | `node --test` (backend) · Vitest + Testing Library (frontend) |
@@ -79,9 +81,10 @@ logic.
 ```
 
 **Providers are lazily constructed and selected by env var**
-(`EMBEDDING_PROVIDER`, `LLM_PROVIDER`, `OLLAMA_MODEL`, `AGENT_PLANNER`). The app
-always starts; a misconfigured provider only surfaces as a `503` when a feature
-actually needs it (missing OpenAI key, or an unreachable Ollama server).
+(`EMBEDDING_PROVIDER`, `LLM_PROVIDER`, `OPENROUTER_MODEL`, `OLLAMA_MODEL`,
+`AGENT_PLANNER`). The app always starts; a misconfigured provider only surfaces
+as a `503` when a feature actually needs it (missing OpenRouter key, or an
+unreachable Ollama server).
 
 ### Request flow
 
@@ -123,7 +126,7 @@ backend/
     db/                     # sqlite connection, schema, seed, migrations
     embeddings/             # provider abstraction + local/openai providers
     vector/                 # cosine similarity + local vector store
-    llm/                    # LLM provider abstraction + ollama/openai/mock
+    llm/                    # LLM provider abstraction + openrouter/ollama/openai/mock
     repositories/           # SQL access (snake_case DB ↔ camelCase API)
     services/               # search, extraction, embedding, agent orchestration
     agent/                  # tools, planners, prompt, ranking, summariser
@@ -155,10 +158,29 @@ npm run db:seed
 npm run embed:index
 ```
 
-### Using a local LLM with Ollama (no API key)
+### Using OpenRouter (cloud, free-tier models)
 
-The LLM (resume extraction + agent planner) defaults to **Ollama**, so it runs
-entirely on your machine.
+Resume extraction and the agent planner use **OpenRouter** in the cloud. Create a
+key at <https://openrouter.ai/keys> and put it in `.env` (or the Render
+dashboard) — never commit it.
+
+```bash
+# .env
+LLM_PROVIDER=openrouter
+OPENROUTER_API_KEY=sk-or-...           # your key (never committed)
+OPENROUTER_MODEL=meta-llama/llama-3.3-70b-instruct:free
+EMBEDDING_PROVIDER=local               # embeddings stay local and free
+```
+
+Free-tier model ids end in `:free`; browse them at <https://openrouter.ai/models>.
+OpenRouter speaks the OpenAI-compatible Chat Completions API, so the provider
+reuses the `openai` SDK pointed at `https://openrouter.ai/api/v1`. Rate limits
+(429), unavailable models (404), bad keys (401/403), no credits (402), upstream
+5xx and timeouts all surface as clear, actionable API errors.
+
+### Using a local LLM with Ollama (optional, no API key)
+
+Prefer a model on your own machine? Switch one variable:
 
 ```bash
 # 1. Install Ollama from https://ollama.com, then start the server
@@ -168,19 +190,16 @@ ollama serve
 ollama pull qwen3.5:4b
 ```
 
-Then run the API with the defaults (or set these in `.env`):
-
 ```bash
 # Windows PowerShell
 $env:LLM_PROVIDER="ollama"; $env:OLLAMA_MODEL="qwen3.5:4b"
-$env:EMBEDDING_PROVIDER="local"          # avoid needing an OpenAI key for vectors
 
 # macOS / Linux
-export LLM_PROVIDER=ollama OLLAMA_MODEL=qwen3.5:4b EMBEDDING_PROVIDER=local
+export LLM_PROVIDER=ollama OLLAMA_MODEL=qwen3.5:4b
 ```
 
-Switch providers at any time with one variable: `LLM_PROVIDER=ollama` (local),
-`openai` (cloud) or `mock` (canned test data).
+Switch providers at any time with one variable: `openrouter` (cloud),
+`ollama` (local), `openai` (cloud) or `mock` (canned test data).
 
 ### Running fully offline (no model at all)
 
@@ -216,8 +235,8 @@ first. For a production bundle: `npm run build:frontend`.
 
 ## Environment variables
 
-All variables are optional (safe defaults) except an `OPENAI_API_KEY` when you
-select the `openai` providers. Copy `.env.example` to `.env`.
+All variables are optional (safe defaults) except `OPENROUTER_API_KEY` when you
+select the OpenRouter LLM provider. Copy `.env.example` to `.env`.
 
 | Variable | Default | Description |
 |---|---|---|
@@ -225,19 +244,62 @@ select the `openai` providers. Copy `.env.example` to `.env`.
 | `PORT` | `5000` | HTTP port for the API |
 | `CORS_ORIGIN` | *(any)* | Comma-separated allowed browser origins (set in production) |
 | `DATABASE_PATH` | `./data/app.sqlite` | SQLite file, relative to the project root |
-| `EMBEDDING_PROVIDER` | `openai` | `openai` or `local` (offline hashing) |
-| `OPENAI_API_KEY` | *(empty)* | Required by the `openai` embedding/LLM providers |
+| `EMBEDDING_PROVIDER` | `local` | `local` (offline hashing, free) or `openai` |
+| `OPENAI_API_KEY` | *(empty)* | Required only by the `openai` embedding/LLM providers |
 | `EMBEDDING_MODEL` | `text-embedding-3-small` | Embedding model name |
 | `EMBEDDING_DIMENSIONS` | *(model default)* | Optional output size for `text-embedding-3-*` |
 | `EMBEDDING_AUTO_INDEX` | `true` | Keep vectors in sync on job/profile writes |
 | `VECTOR_STORE` | `local` | Vector backend (`local` today; pgvector/Pinecone later) |
-| `LLM_PROVIDER` | `ollama` | `ollama` (local), `openai` (cloud) or `mock` (tests only) |
+| `LLM_PROVIDER` | `ollama` | `openrouter` (cloud), `ollama` (local), `openai` (cloud) or `mock` (tests only) |
 | `LLM_MODEL` | `gpt-4o-mini` | Chat model used when `LLM_PROVIDER=openai` |
+| `OPENROUTER_API_KEY` | *(empty)* | OpenRouter key — required when `LLM_PROVIDER=openrouter` (never commit it) |
+| `OPENROUTER_MODEL` | `meta-llama/llama-3.3-70b-instruct:free` | Model id (free-tier ids end in `:free`) |
+| `OPENROUTER_BASE_URL` | `https://openrouter.ai/api/v1` | OpenRouter's OpenAI-compatible base URL |
+| `OPENROUTER_TIMEOUT_MS` | `60000` | Per-request timeout |
+| `OPENROUTER_REFERER` | *(empty)* | Optional attribution header (app URL) |
+| `OPENROUTER_TITLE` | `AI Job Match Agent` | Optional attribution header (app name) |
 | `OLLAMA_BASE_URL` | `http://localhost:11434` | Ollama server URL |
 | `OLLAMA_MODEL` | `qwen3.5:4b` | Local model name (`ollama list` to see what you have) |
 | `OLLAMA_TIMEOUT_MS` | `120000` | Per-request timeout (the first call also loads the model) |
 | `AGENT_PLANNER` | `llm` | `llm` or `heuristic` (deterministic, offline) |
 | `AGENT_MAX_STEPS` | `6` | Hard cap on agent turns |
+
+---
+
+## Deployment (Render + Vercel)
+
+The backend targets **Render** and the frontend targets **Vercel**. Two manifests
+are checked in:
+
+- `render.yaml` — a Render Blueprint for the API (`runtime: node`, `plan: free`,
+  health check `/api/v1/health`, `startCommand: npm run start:deploy`).
+- `frontend/vercel.json` — the Vite framework preset, `npm run build`, output
+  `dist`.
+
+**Secrets never live in git.** `render.yaml` marks `OPENROUTER_API_KEY` and
+`CORS_ORIGIN` as `sync: false`, so you enter them in the Render dashboard. The
+app only needs one secret to run in the cloud: your OpenRouter key.
+
+```text
+# Render → your service → Environment
+LLM_PROVIDER=openrouter
+OPENROUTER_MODEL=meta-llama/llama-3.3-70b-instruct:free
+EMBEDDING_PROVIDER=local
+VECTOR_STORE=local
+OPENROUTER_API_KEY=<paste in the dashboard — never commit it>
+CORS_ORIGIN=https://<your-vercel-app>.vercel.app
+```
+
+`npm run start:deploy` re-seeds the jobs (idempotent — it skips when jobs exist)
+and refreshes the job embeddings before starting the server, so semantic search
+works after each deploy. Render's free plan has an **ephemeral filesystem**, so
+the SQLite file is recreated on every deploy — existing *seed* jobs are restored
+by the seed step, but profiles/match history do not persist across deploys. Attach
+a persistent disk and point `DATABASE_PATH` at it if you need durable data.
+
+> `render.yaml` **creates** a service; it does not update an existing dashboard
+> service. To apply it, use "New → Blueprint" and point it at this repo, or copy
+> the env vars above into your existing service.
 
 ---
 
@@ -340,6 +402,7 @@ and no network.
 | `npm run install:all` | Install backend + frontend dependencies |
 | `npm run dev` | Start the API with nodemon |
 | `npm start` | Start the API |
+| `npm run start:deploy` | Seed + embed jobs, then start (the Render start command) |
 | `npm run dev:frontend` | Start the Vite dev server |
 | `npm run build:frontend` | Type-check + production build of the dashboard |
 | `npm run db:seed` | Seed jobs (skips if jobs already exist) |

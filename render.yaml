@@ -1,0 +1,46 @@
+# Render Blueprint for the AI Job Match Agent backend.
+#
+# NOTE: a Blueprint creates resources — it does not update a service you already
+# created in the dashboard. If you already have an `ai-job-match-agent` service,
+# either paste these values into its Settings, or adopt this file and remove the
+# old service. `autoDeploy: false` keeps deploys manual.
+#
+# Secrets (OPENROUTER_API_KEY, CORS_ORIGIN) use `sync: false`: they are entered
+# in the Render dashboard and are never read from this file or committed to git.
+services:
+  - type: web
+    name: ai-job-match-agent
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    # Seeds the 50 sample jobs, (re)builds their local embeddings, then serves.
+    # seed.js is idempotent and skips when jobs already exist, so records are
+    # never wiped. Needed because the free plan has an ephemeral filesystem.
+    startCommand: npm run start:deploy
+    healthCheckPath: /api/v1/health
+    autoDeploy: false
+    envVars:
+      # node:sqlite requires Node >= 22.5 (this pins a version that needs no flag).
+      - key: NODE_VERSION
+        value: "24.15.0"
+      - key: NODE_ENV
+        value: production
+      # Primary cloud LLM (free-tier model) via OpenRouter's OpenAI-compatible API.
+      - key: LLM_PROVIDER
+        value: openrouter
+      - key: OPENROUTER_MODEL
+        value: meta-llama/llama-3.3-70b-instruct:free
+      - key: OPENROUTER_BASE_URL
+        value: https://openrouter.ai/api/v1
+      - key: OPENROUTER_TIMEOUT_MS
+        value: "60000"
+      # Local embeddings — no paid embedding API.
+      - key: EMBEDDING_PROVIDER
+        value: local
+      - key: VECTOR_STORE
+        value: local
+      # Secrets: set these in the dashboard, not in git.
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: CORS_ORIGIN
+        sync: false

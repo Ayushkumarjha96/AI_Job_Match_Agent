@@ -19,13 +19,14 @@ const config = {
     : undefined,
 
   // --- Embeddings (Phase 2) -------------------------------------------------
-  // OpenAI is the default embedding provider; the key is read only from env.
+  // Embeddings default to the local provider, so no API key and no paid API is
+  // required. The OpenAI key is read only from env, and only when opted in.
   openaiApiKey: process.env.OPENAI_API_KEY || "",
   embeddingModel: process.env.EMBEDDING_MODEL || "text-embedding-3-small",
   // Optional output size (text-embedding-3-* only). Empty => model default (1536).
   embeddingDimensions: Number(process.env.EMBEDDING_DIMENSIONS) || undefined,
-  // "openai" (default) or "local" (deterministic hashing, for offline dev/tests).
-  embeddingProvider: process.env.EMBEDDING_PROVIDER || "openai",
+  // "local" (default; offline, free, no key) or "openai" (requires OPENAI_API_KEY).
+  embeddingProvider: process.env.EMBEDDING_PROVIDER || "local",
   // "local" today; a pgvector/Pinecone store can be swapped in later.
   vectorStore: process.env.VECTOR_STORE || "local",
   // Keep vectors in sync on job/profile writes (best effort, non-blocking).
@@ -33,9 +34,21 @@ const config = {
 
   // --- LLM (Phase 3) --------------------------------------------------------
   // Used for resume/profile extraction and the agent planner.
-  // "ollama" (default, local, no API key), "openai" (cloud) or "mock" (tests).
+  // "openrouter" (cloud, free-tier models), "ollama" (local, no key),
+  // "openai" (cloud) or "mock" (tests only).
   llmProvider: process.env.LLM_PROVIDER || "ollama",
   llmModel: process.env.LLM_MODEL || "gpt-4o-mini",
+
+  // --- OpenRouter (primary cloud LLM; OpenAI-compatible API) ----------------
+  // Free-tier models are available: their ids end in ":free". The key is read
+  // from the environment only and must never be committed.
+  openrouterApiKey: process.env.OPENROUTER_API_KEY || "",
+  openrouterModel: process.env.OPENROUTER_MODEL || "meta-llama/llama-3.3-70b-instruct:free",
+  openrouterBaseUrl: process.env.OPENROUTER_BASE_URL || "https://openrouter.ai/api/v1",
+  openrouterTimeoutMs: Number(process.env.OPENROUTER_TIMEOUT_MS) || 60000,
+  // Optional attribution headers OpenRouter recommends (not secrets).
+  openrouterReferer: process.env.OPENROUTER_REFERER || "",
+  openrouterTitle: process.env.OPENROUTER_TITLE || "AI Job Match Agent",
 
   // --- Ollama (local LLM) ---------------------------------------------------
   // Base URL of a running Ollama server and the model to use. Nothing here

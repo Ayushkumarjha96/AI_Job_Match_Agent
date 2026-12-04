@@ -8,6 +8,7 @@
     "dev": "nodemon backend/server.js",
     "dev:frontend": "npm --prefix frontend run dev",
     "start": "node backend/server.js",
+    "start:deploy": "node backend/src/db/seed.js && node backend/src/db/embedIndex.js --target=jobs && node backend/server.js",
     "db:seed": "node backend/src/db/seed.js",
     "db:reset": "node backend/src/db/reset.js",
     "embed:index": "node backend/src/db/embedIndex.js",
@@ -20,6 +21,9 @@
   "author": "",
   "license": "ISC",
   "type": "commonjs",
+  "engines": {
+    "node": ">=22.5.0"
+  },
   "dependencies": {
     "cors": "^2.8.6",
     "dotenv": "^18.0.10",
